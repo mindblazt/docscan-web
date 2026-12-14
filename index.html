@@ -228,7 +228,6 @@
         </div>
         <div class="row">
           <button class="btn-sub" id="btnResetBox">Kotak Rapi</button>
-          <button class="btn-sub" id="btnAutoCorner">Coba Auto-Tepi</button>
           <button class="btn-sub" id="btnRotate">Putar 90°</button>
           <button class="btn-scan" id="btnApplyCrop">Crop & Tambah</button>
         </div>
@@ -303,12 +302,11 @@
         editCanvas.height = Math.round(img.height * scale);
         setCleanBox();
         drawCropper();
-        setStatus('Tarik 4 titik hijau ke sudut dokumen (atau tekan "Coba Auto-Tepi"), lalu tekan Crop & Tambah.');
+        setStatus('Tarik 4 titik hijau ke sudut dokumen, pilih filter, lalu tekan Crop & Tambah.');
       };
       img.src = url;
     }
 
-    // Kotak awal persegi panjang rapi agar tidak menyasar ke sudut foto
     function setCleanBox() {
       const w = editCanvas.width;
       const h = editCanvas.height;
@@ -322,75 +320,20 @@
       ];
     }
 
-    function detectCorners() {
-      const w = editCanvas.width;
-      const h = editCanvas.height;
-      const sw = 120;
-      const sh = Math.max(90, Math.round((h / w) * sw));
-      const tmp = document.createElement('canvas');
-      tmp.width = sw;
-      tmp.height = sh;
-      const tctx = tmp.getContext('2d');
-      tctx.drawImage(sourceImg, 0, 0, sw, sh);
-      const data = tctx.getImageData(0, 0, sw, sh).data;
-      const gray = new Float32Array(sw * sh);
-      for (let i = 0; i < sw * sh; i++) {
-        gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-      }
-
-      let tl = { x: sw * 0.1, y: sh * 0.1, s: -1e9 };
-      let tr = { x: sw * 0.9, y: sh * 0.1, s: -1e9 };
-      let br = { x: sw * 0.9, y: sh * 0.9, s: -1e9 };
-      let bl = { x: sw * 0.1, y: sh * 0.9, s: -1e9 };
-
-      for (let y = 4; y < sh - 4; y++) {
-        for (let x = 4; x < sw - 4; x++) {
-          const idx = y * sw + x;
-          const edge = Math.abs(gray[idx + 1] - gray[idx - 1]) + Math.abs(gray[idx + sw] - gray[idx - sw]);
-          if (edge < 40) continue;
-          const sTL = edge * 2.0 - (x + y) * 1.5;
-          const sTR = edge * 2.0 - ((sw - x) + y) * 1.5;
-          const sBR = edge * 2.0 - ((sw - x) + (sh - y)) * 1.5;
-          const sBL = edge * 2.0 - (x + (sh - y)) * 1.5;
-          if (x < sw * 0.45 && y < sh * 0.45 && sTL > tl.s) tl = { x, y, s: sTL };
-          if (x > sw * 0.55 && y < sh * 0.45 && sTR > tr.s) tr = { x, y, s: sTR };
-          if (x > sw * 0.55 && y > sh * 0.55 && sBR > br.s) br = { x, y, s: sBR };
-          if (x < sw * 0.45 && y > sh * 0.55 && sBL > bl.s) bl = { x, y, s: sBL };
-        }
-      }
-
-      corners = [
-        { x: (tl.x / sw) * w, y: (tl.y / sh) * h },
-        { x: (tr.x / sw) * w, y: (tr.y / sh) * h },
-        { x: (br.x / sw) * w, y: (br.y / sh) * h },
-        { x: (bl.x / sw) * w, y: (bl.y / sh) * h }
-      ];
-    }
-
     function drawCropper() {
       if (!sourceImg) return;
+      ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, editCanvas.width, editCanvas.height);
       ctx.drawImage(sourceImg, 0, 0, editCanvas.width, editCanvas.height);
 
-      // Redupkan area luar agar area dokumen lebih terlihat jelas
-      ctx.save();
-      ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
-      ctx.fillRect(0, 0, editCanvas.width, editCanvas.height);
-      ctx.globalCompositeOperation = 'destination-out';
-      ctx.fillStyle = '#000';
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 3;
+      ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
       ctx.beginPath();
       ctx.moveTo(corners[0].x, corners[0].y);
       for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].x, corners[i].y);
       ctx.closePath();
       ctx.fill();
-      ctx.restore();
-
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(corners[0].x, corners[0].y);
-      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].x, corners[i].y);
-      ctx.closePath();
       ctx.stroke();
 
       stageWrap.querySelectorAll('.corner-dot').forEach(el => el.remove());
@@ -440,12 +383,6 @@
     document.getElementById('btnResetBox').addEventListener('click', () => {
       if (!sourceImg) return;
       setCleanBox();
-      drawCropper();
-    });
-
-    document.getElementById('btnAutoCorner').addEventListener('click', () => {
-      if (!sourceImg) return;
-      detectCorners();
       drawCropper();
     });
 
