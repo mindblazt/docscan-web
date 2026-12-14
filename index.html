@@ -73,17 +73,13 @@
     .stage-wrap {
       position: relative;
       width: 100%;
-      background: #020617;
+      background: #1e293b;
       border-radius: 12px;
       overflow: hidden;
       border: 1px solid var(--border);
-      min-height: 220px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
       margin-top: 10px;
     }
-    canvas.main-canvas { max-width: 100%; height: auto; display: block; touch-action: none; }
+    canvas.main-canvas { width: 100%; height: auto; display: block; touch-action: none; }
     .corner-dot {
       position: absolute;
       width: 28px;
@@ -91,9 +87,9 @@
       margin-left: -14px;
       margin-top: -14px;
       border-radius: 50%;
-      background: rgba(16, 185, 129, 0.95);
+      background: #10b981;
       border: 3px solid #ffffff;
-      box-shadow: 0 2px 10px rgba(0,0,0,0.75);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.65);
       touch-action: none;
       z-index: 10;
     }
@@ -227,7 +223,7 @@
           <div class="chip" data-filter="original">Asli</div>
         </div>
         <div class="row">
-          <button class="btn-sub" id="btnResetBox">Kotak Rapi</button>
+          <button class="btn-sub" id="btnResetBox">Reset Area</button>
           <button class="btn-sub" id="btnRotate">Putar 90°</button>
           <button class="btn-scan" id="btnApplyCrop">Crop & Tambah</button>
         </div>
@@ -242,7 +238,7 @@
         <input type="text" id="fileNameInput" value="Dokumen-Scan" />
       </div>
 
-      <div class="status" id="statusBox">Siap. Tekan "Foto Dokumen (Kamera)" untuk memotret, lalu tarik 4 titik hijau ke sudut kertas.</div>
+      <div class="status" id="statusBox">Siap. Tekan "Foto Dokumen (Kamera)" untuk memotret.</div>
     </div>
 
     <div class="panel">
@@ -261,6 +257,7 @@
 
   <script type="module">
     let pages = [];
+    let cleanPhotoUrl = null;
     let sourceImg = null;
     let corners = [];
     let activeCorner = -1;
@@ -269,7 +266,7 @@
     const cropBox = document.getElementById('cropBox');
     const stageWrap = document.getElementById('stageWrap');
     const editCanvas = document.getElementById('editCanvas');
-    const ctx = editCanvas.getContext('2d', { willReadFrequently: true });
+    const ctx = editCanvas.getContext('2d');
     const statusBox = document.getElementById('statusBox');
     const pagesGrid = document.getElementById('pagesGrid');
     const pageBadge = document.getElementById('pageBadge');
@@ -282,36 +279,69 @@
       return cleaned || 'Dokumen-Scan';
     }
 
-    document.getElementById('camInput').addEventListener('change', (e) => {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const u = URL.createObjectURL(file);
-      openCropper(u, () => URL.revokeObjectURL(u));
-      e.target.value = '';
-    });
+    // Perkecil resolusi foto kamera agar aman di memori HP (maks 1600px)
+    async function normalizeFileToDataUrl(file, maxSide = 1600) {
+      const reader = new FileReader();
+      const rawDataUrl = await new Promise((resolve, reject) => {
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
 
-    function openCropper(url, afterLoad) {
       const img = new Image();
-      img.onload = () => {
-        if (afterLoad) afterLoad();
-        sourceImg = img;
-        cropBox.style.display = 'block';
-        const maxW = Math.min(stageWrap.clientWidth - 12 || 680, 760);
-        const scale = Math.min(1, maxW / img.width);
-        editCanvas.width = Math.round(img.width * scale);
-        editCanvas.height = Math.round(img.height * scale);
-        setCleanBox();
-        drawCropper();
-        setStatus('Tarik 4 titik hijau ke sudut dokumen, pilih filter, lalu tekan Crop & Tambah.');
-      };
-      img.src = url;
+      await new Promise((resolve, reject) => {
+        img.onload = resolve;
+        img.onerror = reject;
+        img.src = rawDataUrl;
+      });
+
+      const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const w = Math.max(1, Math.round(img.width * scale));
+      const h = Math.max(1, Math.round(img.height * scale));
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      return c.toDataURL('image/jpeg', 0.9);
     }
 
-    function setCleanBox() {
+    document.getElementById('camInput').addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';
+      if (!file) return;
+      try {
+        setStatus('Memuat foto dari kamera...');
+        const dataUrl = await normalizeFileToDataUrl(file, 1600);
+        openCropper(dataUrl);
+      } catch (err) {
+        setStatus('Gagal memuat foto kamera: ' + (err.message || err));
+      }
+    });
+
+    function openCropper(dataUrl) {
+      const img = new Image();
+      img.onload = () => {
+        cleanPhotoUrl = dataUrl;
+        sourceImg = img;
+        cropBox.style.display = 'block';
+
+        const maxW = Math.min(stageWrap.clientWidth || 680, 760);
+        const scale = Math.min(1, maxW / img.width);
+        editCanvas.width = Math.max(100, Math.round(img.width * scale));
+        editCanvas.height = Math.max(100, Math.round(img.height * scale));
+
+        setDefaultBox();
+        drawCropper();
+        setStatus('Geser 4 titik hijau ke area dokumen, lalu tekan Crop & Tambah.');
+      };
+      img.src = dataUrl;
+    }
+
+    function setDefaultBox() {
       const w = editCanvas.width;
       const h = editCanvas.height;
-      const mx = w * 0.1;
-      const my = h * 0.1;
+      const mx = w * 0.08;
+      const my = h * 0.08;
       corners = [
         { x: mx, y: my },
         { x: w - mx, y: my },
@@ -322,23 +352,22 @@
 
     function drawCropper() {
       if (!sourceImg) return;
-      ctx.globalCompositeOperation = 'source-over';
       ctx.clearRect(0, 0, editCanvas.width, editCanvas.height);
       ctx.drawImage(sourceImg, 0, 0, editCanvas.width, editCanvas.height);
 
       ctx.strokeStyle = '#10b981';
       ctx.lineWidth = 3;
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.12)';
-      ctx.beginPath();
-      ctx.moveTo(corners[0].x, corners[0].y);
-      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].x, corners[i].y);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
+      ctx.strokeRect(
+        corners[0].x,
+        corners[0].y,
+        corners[1].x - corners[0].x,
+        corners[2].y - corners[0].y
+      );
 
       stageWrap.querySelectorAll('.corner-dot').forEach(el => el.remove());
       const rect = editCanvas.getBoundingClientRect();
       const wrapRect = stageWrap.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const sx = rect.width / editCanvas.width;
       const sy = rect.height / editCanvas.height;
       const ox = rect.left - wrapRect.left;
@@ -359,9 +388,33 @@
     function moveCorner(clientX, clientY) {
       if (activeCorner < 0) return;
       const rect = editCanvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
       const x = Math.max(0, Math.min(editCanvas.width, (clientX - rect.left) * (editCanvas.width / rect.width)));
       const y = Math.max(0, Math.min(editCanvas.height, (clientY - rect.top) * (editCanvas.height / rect.height)));
-      corners[activeCorner] = { x, y };
+
+      // Jaga bentuk kotak persegi panjang agar tidak melintir
+      if (activeCorner === 0) {
+        corners[0].x = Math.min(x, corners[1].x - 30);
+        corners[0].y = Math.min(y, corners[2].y - 30);
+        corners[3].x = corners[0].x;
+        corners[1].y = corners[0].y;
+      } else if (activeCorner === 1) {
+        corners[1].x = Math.max(x, corners[0].x + 30);
+        corners[1].y = Math.min(y, corners[2].y - 30);
+        corners[2].x = corners[1].x;
+        corners[0].y = corners[1].y;
+      } else if (activeCorner === 2) {
+        corners[2].x = Math.max(x, corners[0].x + 30);
+        corners[2].y = Math.max(y, corners[0].y + 30);
+        corners[1].x = corners[2].x;
+        corners[3].y = corners[2].y;
+      } else if (activeCorner === 3) {
+        corners[3].x = Math.min(x, corners[1].x - 30);
+        corners[3].y = Math.max(y, corners[0].y + 30);
+        corners[0].x = corners[3].x;
+        corners[2].y = corners[3].y;
+      }
+
       drawCropper();
     }
 
@@ -382,7 +435,7 @@
 
     document.getElementById('btnResetBox').addEventListener('click', () => {
       if (!sourceImg) return;
-      setCleanBox();
+      setDefaultBox();
       drawCropper();
     });
 
@@ -395,130 +448,81 @@
       rctx.translate(rot.width / 2, rot.height / 2);
       rctx.rotate(Math.PI / 2);
       rctx.drawImage(sourceImg, -sourceImg.width / 2, -sourceImg.height / 2);
-      openCropper(rot.toDataURL('image/jpeg', 0.94));
+      openCropper(rot.toDataURL('image/jpeg', 0.9));
     });
 
     document.getElementById('btnApplyCrop').addEventListener('click', () => {
       if (!sourceImg) return;
       const sx = sourceImg.width / editCanvas.width;
       const sy = sourceImg.height / editCanvas.height;
-      const pts = corners.map(p => ({ x: p.x * sx, y: p.y * sy }));
-      const outW = Math.max(250, Math.min(2000, Math.round(Math.max(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y), Math.hypot(pts[2].x - pts[3].x, pts[2].y - pts[3].y)))));
-      const outH = Math.max(250, Math.min(2000, Math.round(Math.max(Math.hypot(pts[3].x - pts[0].x, pts[3].y - pts[0].y), Math.hypot(pts[2].x - pts[1].x, pts[2].y - pts[1].y)))));
 
-      const srcC = document.createElement('canvas');
-      srcC.width = sourceImg.width;
-      srcC.height = sourceImg.height;
-      const sctx = srcC.getContext('2d', { willReadFrequently: true });
-      sctx.drawImage(sourceImg, 0, 0);
-      const sData = sctx.getImageData(0, 0, srcC.width, srcC.height).data;
+      const rx = Math.max(0, Math.round(corners[0].x * sx));
+      const ry = Math.max(0, Math.round(corners[0].y * sy));
+      const rw = Math.max(50, Math.min(sourceImg.width - rx, Math.round((corners[1].x - corners[0].x) * sx)));
+      const rh = Math.max(50, Math.min(sourceImg.height - ry, Math.round((corners[2].y - corners[0].y) * sy)));
 
       const outC = document.createElement('canvas');
-      outC.width = outW;
-      outC.height = outH;
-      const octx = outC.getContext('2d', { willReadFrequently: true });
-      const oImg = octx.createImageData(outW, outH);
-      const dData = oImg.data;
+      outC.width = rw;
+      outC.height = rh;
+      const octx = outC.getContext('2d');
 
-      for (let y = 0; y < outH; y++) {
-        const v = y / (outH - 1 || 1);
-        for (let x = 0; x < outW; x++) {
-          const u = x / (outW - 1 || 1);
-          const tx = pts[0].x + (pts[1].x - pts[0].x) * u;
-          const ty = pts[0].y + (pts[1].y - pts[0].y) * u;
-          const bx = pts[3].x + (pts[2].x - pts[3].x) * u;
-          const by = pts[3].y + (pts[2].y - pts[3].y) * u;
-          const px = Math.min(srcC.width - 1, Math.max(0, Math.round(tx + (bx - tx) * v)));
-          const py = Math.min(srcC.height - 1, Math.max(0, Math.round(ty + (by - ty) * v)));
-          const sIdx = (py * srcC.width + px) * 4;
-          const dIdx = (y * outW + x) * 4;
-
-          let r = sData[sIdx];
-          let g = sData[sIdx + 1];
-          let b = sData[sIdx + 2];
-
-          if (currentFilter === 'gray') {
-            const avg = 0.299 * r + 0.587 * g + 0.114 * b;
-            r = g = b = avg;
-          } else if (currentFilter === 'bw') {
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            r = g = b = lum > 142 ? 255 : 0;
-          } else if (currentFilter === 'magic') {
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            if (lum > 158) {
-              r = g = b = 255;
-            } else {
-              r = Math.max(0, r * 0.9);
-              g = Math.max(0, g * 0.9);
-              b = Math.max(0, b * 0.9);
-            }
-          }
-
-          dData[dIdx] = Math.max(0, Math.min(255, r));
-          dData[dIdx + 1] = Math.max(0, Math.min(255, g));
-          dData[dIdx + 2] = Math.max(0, Math.min(255, b));
-          dData[dIdx + 3] = 255;
-        }
+      if (currentFilter === 'bw') {
+        octx.filter = 'grayscale(100%) contrast(170%) brightness(108%)';
+      } else if (currentFilter === 'gray') {
+        octx.filter = 'grayscale(100%) contrast(120%)';
+      } else if (currentFilter === 'magic') {
+        octx.filter = 'contrast(135%) saturate(115%) brightness(105%)';
+      } else {
+        octx.filter = 'none';
       }
-      octx.putImageData(oImg, 0, 0);
+
+      octx.drawImage(sourceImg, rx, ry, rw, rh, 0, 0, rw, rh);
 
       pages.push({
         id: String(Date.now() + Math.random()),
-        dataUrl: outC.toDataURL('image/jpeg', 0.92),
-        width: outW,
-        height: outH
+        dataUrl: outC.toDataURL('image/jpeg', 0.9),
+        width: rw,
+        height: rh
       });
+
       cropBox.style.display = 'none';
       sourceImg = null;
+      cleanPhotoUrl = null;
       renderPages();
       setStatus(`Halaman ditambahkan. Total: ${pages.length} halaman.`);
     });
 
-    function loadImgPage(url) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-          const c = document.createElement('canvas');
-          c.width = img.naturalWidth || img.width;
-          c.height = img.naturalHeight || img.height;
-          c.getContext('2d').drawImage(img, 0, 0);
-          resolve({ id: String(Date.now() + Math.random()), dataUrl: c.toDataURL('image/jpeg', 0.92), width: c.width, height: c.height });
-        };
-        img.onerror = reject;
-        img.src = url;
-      });
-    }
-
     document.getElementById('imgInput').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
-      for (const f of files) {
-        const u = URL.createObjectURL(f);
-        pages.push(await loadImgPage(u));
-        URL.revokeObjectURL(u);
-      }
       e.target.value = '';
+      for (const f of files) {
+        const dUrl = await normalizeFileToDataUrl(f, 1600);
+        const img = new Image();
+        await new Promise((res) => { img.onload = res; img.src = dUrl; });
+        pages.push({ id: String(Date.now() + Math.random()), dataUrl: dUrl, width: img.width, height: img.height });
+      }
       renderPages();
       setStatus(`Impor ${files.length} gambar selesai. Total: ${pages.length} halaman.`);
     });
 
     document.getElementById('pdfInput').addEventListener('change', async (e) => {
       const files = Array.from(e.target.files || []);
+      e.target.value = '';
       if (!files.length || !window.pdfjsLib) return;
       let count = 0;
       for (const f of files) {
         const pdf = await window.pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise;
         for (let i = 1; i <= pdf.numPages; i++) {
           const page = await pdf.getPage(i);
-          const vp = page.getViewport({ scale: 1.8 });
+          const vp = page.getViewport({ scale: 1.6 });
           const c = document.createElement('canvas');
           c.width = Math.round(vp.width);
           c.height = Math.round(vp.height);
           await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
-          pages.push({ id: String(Date.now() + Math.random()), dataUrl: c.toDataURL('image/jpeg', 0.92), width: c.width, height: c.height });
+          pages.push({ id: String(Date.now() + Math.random()), dataUrl: c.toDataURL('image/jpeg', 0.9), width: c.width, height: c.height });
           count++;
         }
       }
-      e.target.value = '';
       renderPages();
       setStatus(`Impor ${count} halaman PDF selesai. Total: ${pages.length} halaman.`);
     });
