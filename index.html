@@ -86,14 +86,14 @@
     canvas.main-canvas { max-width: 100%; height: auto; display: block; touch-action: none; }
     .corner-dot {
       position: absolute;
-      width: 24px;
-      height: 24px;
-      margin-left: -12px;
-      margin-top: -12px;
+      width: 28px;
+      height: 28px;
+      margin-left: -14px;
+      margin-top: -14px;
       border-radius: 50%;
-      background: rgba(16, 185, 129, 0.92);
+      background: rgba(16, 185, 129, 0.95);
       border: 3px solid #ffffff;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.65);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.75);
       touch-action: none;
       z-index: 10;
     }
@@ -227,9 +227,10 @@
           <div class="chip" data-filter="original">Asli</div>
         </div>
         <div class="row">
-          <button class="btn-sub" id="btnAutoCorner">Deteksi Sudut</button>
+          <button class="btn-sub" id="btnResetBox">Kotak Rapi</button>
+          <button class="btn-sub" id="btnAutoCorner">Coba Auto-Tepi</button>
           <button class="btn-sub" id="btnRotate">Putar 90°</button>
-          <button class="btn-scan" id="btnApplyCrop">Crop & Tambah Halaman</button>
+          <button class="btn-scan" id="btnApplyCrop">Crop & Tambah</button>
         </div>
       </div>
 
@@ -242,7 +243,7 @@
         <input type="text" id="fileNameInput" value="Dokumen-Scan" />
       </div>
 
-      <div class="status" id="statusBox">Siap. Tekan "Foto Dokumen (Kamera)" untuk langsung membuka kamera HP, atau import JPG/PDF.</div>
+      <div class="status" id="statusBox">Siap. Tekan "Foto Dokumen (Kamera)" untuk memotret, lalu tarik 4 titik hijau ke sudut kertas.</div>
     </div>
 
     <div class="panel">
@@ -300,18 +301,32 @@
         const scale = Math.min(1, maxW / img.width);
         editCanvas.width = Math.round(img.width * scale);
         editCanvas.height = Math.round(img.height * scale);
-        detectCorners();
+        setCleanBox();
         drawCropper();
-        setStatus('Sesuaikan 4 titik hijau di sudut dokumen jika perlu, pilih filter, lalu tekan Crop & Tambah Halaman.');
+        setStatus('Tarik 4 titik hijau ke sudut dokumen (atau tekan "Coba Auto-Tepi"), lalu tekan Crop & Tambah.');
       };
       img.src = url;
+    }
+
+    // Kotak awal persegi panjang rapi agar tidak menyasar ke sudut foto
+    function setCleanBox() {
+      const w = editCanvas.width;
+      const h = editCanvas.height;
+      const mx = w * 0.1;
+      const my = h * 0.1;
+      corners = [
+        { x: mx, y: my },
+        { x: w - mx, y: my },
+        { x: w - mx, y: h - my },
+        { x: mx, y: h - my }
+      ];
     }
 
     function detectCorners() {
       const w = editCanvas.width;
       const h = editCanvas.height;
-      const sw = 140;
-      const sh = Math.max(100, Math.round((h / w) * sw));
+      const sw = 120;
+      const sh = Math.max(90, Math.round((h / w) * sw));
       const tmp = document.createElement('canvas');
       tmp.width = sw;
       tmp.height = sh;
@@ -323,24 +338,24 @@
         gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
       }
 
-      let tl = { x: sw * 0.08, y: sh * 0.08, s: -1e9 };
-      let tr = { x: sw * 0.92, y: sh * 0.08, s: -1e9 };
-      let br = { x: sw * 0.92, y: sh * 0.92, s: -1e9 };
-      let bl = { x: sw * 0.08, y: sh * 0.92, s: -1e9 };
+      let tl = { x: sw * 0.1, y: sh * 0.1, s: -1e9 };
+      let tr = { x: sw * 0.9, y: sh * 0.1, s: -1e9 };
+      let br = { x: sw * 0.9, y: sh * 0.9, s: -1e9 };
+      let bl = { x: sw * 0.1, y: sh * 0.9, s: -1e9 };
 
-      for (let y = 3; y < sh - 3; y++) {
-        for (let x = 3; x < sw - 3; x++) {
+      for (let y = 4; y < sh - 4; y++) {
+        for (let x = 4; x < sw - 4; x++) {
           const idx = y * sw + x;
           const edge = Math.abs(gray[idx + 1] - gray[idx - 1]) + Math.abs(gray[idx + sw] - gray[idx - sw]);
-          if (edge < 32) continue;
-          const sTL = edge * 2.1 - (x + y) * 1.4;
-          const sTR = edge * 2.1 - ((sw - x) + y) * 1.4;
-          const sBR = edge * 2.1 - ((sw - x) + (sh - y)) * 1.4;
-          const sBL = edge * 2.1 - (x + (sh - y)) * 1.4;
-          if (x < sw * 0.48 && y < sh * 0.48 && sTL > tl.s) tl = { x, y, s: sTL };
-          if (x > sw * 0.52 && y < sh * 0.48 && sTR > tr.s) tr = { x, y, s: sTR };
-          if (x > sw * 0.52 && y > sh * 0.52 && sBR > br.s) br = { x, y, s: sBR };
-          if (x < sw * 0.48 && y > sh * 0.52 && sBL > bl.s) bl = { x, y, s: sBL };
+          if (edge < 40) continue;
+          const sTL = edge * 2.0 - (x + y) * 1.5;
+          const sTR = edge * 2.0 - ((sw - x) + y) * 1.5;
+          const sBR = edge * 2.0 - ((sw - x) + (sh - y)) * 1.5;
+          const sBL = edge * 2.0 - (x + (sh - y)) * 1.5;
+          if (x < sw * 0.45 && y < sh * 0.45 && sTL > tl.s) tl = { x, y, s: sTL };
+          if (x > sw * 0.55 && y < sh * 0.45 && sTR > tr.s) tr = { x, y, s: sTR };
+          if (x > sw * 0.55 && y > sh * 0.55 && sBR > br.s) br = { x, y, s: sBR };
+          if (x < sw * 0.45 && y > sh * 0.55 && sBL > bl.s) bl = { x, y, s: sBL };
         }
       }
 
@@ -356,14 +371,26 @@
       if (!sourceImg) return;
       ctx.clearRect(0, 0, editCanvas.width, editCanvas.height);
       ctx.drawImage(sourceImg, 0, 0, editCanvas.width, editCanvas.height);
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 2.5;
-      ctx.fillStyle = 'rgba(16, 185, 129, 0.14)';
+
+      // Redupkan area luar agar area dokumen lebih terlihat jelas
+      ctx.save();
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.45)';
+      ctx.fillRect(0, 0, editCanvas.width, editCanvas.height);
+      ctx.globalCompositeOperation = 'destination-out';
+      ctx.fillStyle = '#000';
       ctx.beginPath();
       ctx.moveTo(corners[0].x, corners[0].y);
       for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].x, corners[i].y);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
+
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(corners[0].x, corners[0].y);
+      for (let i = 1; i < 4; i++) ctx.lineTo(corners[i].x, corners[i].y);
+      ctx.closePath();
       ctx.stroke();
 
       stageWrap.querySelectorAll('.corner-dot').forEach(el => el.remove());
@@ -408,6 +435,12 @@
         chip.classList.add('active');
         currentFilter = chip.dataset.filter;
       });
+    });
+
+    document.getElementById('btnResetBox').addEventListener('click', () => {
+      if (!sourceImg) return;
+      setCleanBox();
+      drawCropper();
     });
 
     document.getElementById('btnAutoCorner').addEventListener('click', () => {
