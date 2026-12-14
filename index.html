@@ -70,15 +70,6 @@
     .btn-pdf { background: #334155; color: var(--text); }
     input[type="file"] { display: none; }
 
-    video {
-      width: 100%;
-      max-height: 320px;
-      border-radius: 10px;
-      background: #000;
-      margin-top: 10px;
-      display: none;
-    }
-
     .stage-wrap {
       position: relative;
       width: 100%;
@@ -211,10 +202,10 @@
       </div>
 
       <div class="row">
-        <button class="btn-scan" id="btnOpenCam">Kamera</button>
-        <button class="btn-sub" id="btnSnap" style="display:none;">Ambil Foto</button>
-        <button class="btn-sub" id="btnSwitchCam" style="display:none;">Ganti Kamera</button>
-        <button class="btn-sub" id="btnCloseCam" style="display:none;">Tutup</button>
+        <label class="btn btn-scan">
+          Foto Dokumen (Kamera)
+          <input type="file" id="camInput" accept="image/*" capture="environment" />
+        </label>
         <label class="btn btn-sub">
           Import JPG / PNG
           <input type="file" id="imgInput" accept="image/*" multiple />
@@ -224,8 +215,6 @@
           <input type="file" id="pdfInput" accept="application/pdf,.pdf" multiple />
         </label>
       </div>
-
-      <video id="video" autoplay playsinline></video>
 
       <div id="cropBox" style="display:none;">
         <div class="stage-wrap" id="stageWrap">
@@ -240,7 +229,7 @@
         <div class="row">
           <button class="btn-sub" id="btnAutoCorner">Deteksi Sudut</button>
           <button class="btn-sub" id="btnRotate">Putar 90°</button>
-          <button class="btn-scan" id="btnApplyCrop">Tambah ke Halaman</button>
+          <button class="btn-scan" id="btnApplyCrop">Crop & Tambah Halaman</button>
         </div>
       </div>
 
@@ -253,7 +242,7 @@
         <input type="text" id="fileNameInput" value="Dokumen-Scan" />
       </div>
 
-      <div class="status" id="statusBox">Siap. Gunakan Kamera, Import JPG/PNG, atau Import PDF.</div>
+      <div class="status" id="statusBox">Siap. Tekan "Foto Dokumen (Kamera)" untuk langsung membuka kamera HP, atau import JPG/PDF.</div>
     </div>
 
     <div class="panel">
@@ -272,18 +261,11 @@
 
   <script type="module">
     let pages = [];
-    let stream = null;
-    let facingMode = 'environment';
     let sourceImg = null;
     let corners = [];
     let activeCorner = -1;
     let currentFilter = 'magic';
 
-    const video = document.getElementById('video');
-    const btnOpenCam = document.getElementById('btnOpenCam');
-    const btnSnap = document.getElementById('btnSnap');
-    const btnSwitchCam = document.getElementById('btnSwitchCam');
-    const btnCloseCam = document.getElementById('btnCloseCam');
     const cropBox = document.getElementById('cropBox');
     const stageWrap = document.getElementById('stageWrap');
     const editCanvas = document.getElementById('editCanvas');
@@ -300,58 +282,18 @@
       return cleaned || 'Dokumen-Scan';
     }
 
-    function stopCam() {
-      if (stream) {
-        stream.getTracks().forEach(t => t.stop());
-        stream = null;
-      }
-      video.style.display = 'none';
-      btnSnap.style.display = 'none';
-      btnSwitchCam.style.display = 'none';
-      btnCloseCam.style.display = 'none';
-    }
-
-    async function startCam() {
-      stopCam();
-      try {
-        stream = await navigator.mediaDevices.getUserMedia({
-          video: {
-            facingMode: { ideal: facingMode },
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
-          },
-          audio: false
-        });
-        video.srcObject = stream;
-        video.style.display = 'block';
-        btnSnap.style.display = 'inline-flex';
-        btnSwitchCam.style.display = 'inline-flex';
-        btnCloseCam.style.display = 'inline-flex';
-        setStatus('Kamera aktif. Arahkan ke dokumen lalu tekan Ambil Foto.');
-      } catch (err) {
-        setStatus('Gagal membuka kamera: ' + err.message);
-      }
-    }
-
-    btnOpenCam.addEventListener('click', startCam);
-    btnSwitchCam.addEventListener('click', () => {
-      facingMode = facingMode === 'environment' ? 'user' : 'environment';
-      startCam();
-    });
-    btnCloseCam.addEventListener('click', stopCam);
-
-    btnSnap.addEventListener('click', () => {
-      const c = document.createElement('canvas');
-      c.width = video.videoWidth || 1280;
-      c.height = video.videoHeight || 720;
-      c.getContext('2d').drawImage(video, 0, 0);
-      stopCam();
-      openCropper(c.toDataURL('image/jpeg', 0.94));
+    document.getElementById('camInput').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const u = URL.createObjectURL(file);
+      openCropper(u, () => URL.revokeObjectURL(u));
+      e.target.value = '';
     });
 
-    function openCropper(dataUrl) {
+    function openCropper(url, afterLoad) {
       const img = new Image();
       img.onload = () => {
+        if (afterLoad) afterLoad();
         sourceImg = img;
         cropBox.style.display = 'block';
         const maxW = Math.min(stageWrap.clientWidth - 12 || 680, 760);
@@ -360,8 +302,9 @@
         editCanvas.height = Math.round(img.height * scale);
         detectCorners();
         drawCropper();
+        setStatus('Sesuaikan 4 titik hijau di sudut dokumen jika perlu, pilih filter, lalu tekan Crop & Tambah Halaman.');
       };
-      img.src = dataUrl;
+      img.src = url;
     }
 
     function detectCorners() {
